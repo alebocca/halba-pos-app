@@ -19,8 +19,8 @@ class ReceiptTest {
         val t = Receipt.text(data(Receipt.Outcome.APPROVED)).map { it.text }
         assertEquals(listOf("Northwind Coffee Roasters", "S.r.l.", "Milano Duomo", "Via Torino 12, 20123 Milano MI", "P. IVA IT01234567890", "------------------------------",
             "Data          20/11/2026 18:47", "Terminale              Cassa 1", "Metodo    Klarna Pay Over Time", "Ordine         ORD-2026-004172",
-            "Rif. halba    tp_7Hk2...a3Q9xA", "Rif. PSP      KL-8841926710553", "Conto         m***@example.com", "------------------------------",
-            "24,90 €", "APPROVATO", "------------------------------", "COPIA CLIENTE", "Conservare questo scontrino", "Grazie", "Non costituisce documento", "fiscale"), t)
+            "Rif. halba    tp_7Hk2...a3Q9xA", "Rif. PSP      KL-8841926710553", "Conto         m***@example.com", "==============================",
+            "24,90 €", "A P P R O V A T O", "==============================", "COPIA CLIENTE", "Conservare questo scontrino", "Grazie", "Non costituisce documento", "fiscale"), t)
         assertTrue(t.all { it.length <= Receipt.WIDTH })
     }
 
@@ -32,6 +32,8 @@ class ReceiptTest {
         assertTrue(t.size <= Receipt.MAX_LINES)
         val amount = lines.first { it.text == "24,90 €" }
         assertTrue(amount.doubleWidth && amount.doubleHeight && amount.bold)
+        assertTrue("R I F I U T A T O" in t)
+        assertEquals("NICHT ABGESCHLOSSEN", Receipt.spaced("NICHT ABGESCHLOSSEN"))
     }
 
     @Test fun englishAmountAndLongMethodOnTwoRows() {

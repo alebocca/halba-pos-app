@@ -115,6 +115,11 @@ object Receipt {
     }
 
     private const val SEP = "------------------------------"
+    // Sull'S1F2 l'app di pagamento di Adyen ignora doppia larghezza e altezza (prova del 29/11): il blocco dell'esito
+    // si distingue con un separatore pieno e l'esito a lettere spaziate, che resta leggibile anche se un giorno la
+    // doppia altezza viene applicata (la larghezza resta singola)
+    private const val SEP_RESULT = "=============================="
+    fun spaced(s: String): String = if (s.length * 2 - 1 <= WIDTH) s.toCharArray().joinToString(" ") else s
 
     // Versione solo testo (riserva): righe con stile, al più 25
     fun text(d: Data): List<ReceiptLine> {
@@ -138,7 +143,7 @@ object Receipt {
         val amt = amount(d)
         result += ReceiptLine(amt, bold = true, centred = true, doubleWidth = amt.length <= 15, doubleHeight = true)
         val outcomeKey = when (d.outcome) { Outcome.APPROVED -> "approved"; Outcome.DECLINED -> "declined"; Outcome.CANCELLED -> "cancelled"; Outcome.INCOMPLETE -> "incomplete" }
-        result += ReceiptLine(t(d, outcomeKey), bold = true, centred = true, doubleHeight = true)
+        result += ReceiptLine(spaced(t(d, outcomeKey)), bold = true, centred = true, doubleHeight = true)
         val reasonKey = when (d.outcome) { Outcome.DECLINED -> d.reason ?: "r_generic"; Outcome.CANCELLED -> "r_cancelled"; Outcome.INCOMPLETE -> "r_qr_expired"; else -> null }
         reasonKey?.let { k -> wrap(t(d, k), 2).forEach { result += ReceiptLine(it, centred = true) } }
         if (d.outcome != Outcome.APPROVED) result += ReceiptLine(t(d, "no_charge"), bold = true, centred = true)
@@ -156,9 +161,9 @@ object Receipt {
         if (vatLine != null && !dropVat) c(vatLine)
         c(SEP)
         rows.filter { it.first !in drop }.forEach { (_, ls) -> ls.forEach { c(it) } }
-        c(SEP)
+        c(SEP_RESULT)
         out += result
-        c(SEP)
+        c(SEP_RESULT)
         out += closing
         return out
     }

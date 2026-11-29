@@ -115,9 +115,8 @@ object Receipt {
     }
 
     private const val SEP = "------------------------------"
-    // Sull'S1F2 l'app di pagamento di Adyen ignora doppia larghezza e altezza (prova del 29/11): il blocco dell'esito
-    // si distingue con un separatore pieno e l'esito a lettere spaziate, che resta leggibile anche se un giorno la
-    // doppia altezza viene applicata (la larghezza resta singola)
+    // Sull'S1F2 l'app di pagamento di Adyen non stampa la doppia larghezza (prova del 29/11): il blocco dell'esito si
+    // distingue con un separatore pieno e l'esito a lettere spaziate e doppia altezza
     private const val SEP_RESULT = "=============================="
     fun spaced(s: String): String = if (s.length * 2 - 1 <= WIDTH) s.toCharArray().joinToString(" ") else s
 
@@ -141,7 +140,9 @@ object Receipt {
         d.payer?.let { rows += "payer" to row(t(d, "payer"), middle(it.replace("•", "*"), WIDTH - t(d, "payer").length - 1)) }
         val result = mutableListOf<ReceiptLine>()
         val amt = amount(d)
-        result += ReceiptLine(amt, bold = true, centred = true, doubleWidth = amt.length <= 15, doubleHeight = true)
+        // Sull'S1F2 la doppia altezza si stampa, la doppia larghezza no e, insieme all'altezza, annulla anche quella (29/11):
+        // l'importo è a sola doppia altezza
+        result += ReceiptLine(amt, bold = true, centred = true, doubleHeight = true)
         val outcomeKey = when (d.outcome) { Outcome.APPROVED -> "approved"; Outcome.DECLINED -> "declined"; Outcome.CANCELLED -> "cancelled"; Outcome.INCOMPLETE -> "incomplete" }
         result += ReceiptLine(spaced(t(d, outcomeKey)), bold = true, centred = true, doubleHeight = true)
         val reasonKey = when (d.outcome) { Outcome.DECLINED -> d.reason ?: "r_generic"; Outcome.CANCELLED -> "r_cancelled"; Outcome.INCOMPLETE -> "r_qr_expired"; else -> null }

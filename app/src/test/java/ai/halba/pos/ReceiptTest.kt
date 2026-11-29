@@ -31,7 +31,7 @@ class ReceiptTest {
         assertTrue("Nessun addebito." in t)
         assertTrue(t.size <= Receipt.MAX_LINES)
         val amount = lines.first { it.text == "24,90 €" }
-        assertTrue(amount.doubleWidth && amount.doubleHeight && amount.bold)
+        assertTrue(!amount.doubleWidth && amount.doubleHeight && amount.bold)
         assertTrue("R I F I U T A T O" in t)
         assertEquals("NICHT ABGESCHLOSSEN", Receipt.spaced("NICHT ABGESCHLOSSEN"))
     }

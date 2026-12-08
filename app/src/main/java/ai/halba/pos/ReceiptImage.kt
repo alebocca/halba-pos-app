@@ -17,7 +17,10 @@ object ReceiptImage {
     private const val BOX_BORDER = 3
 
     fun pngBase64(d: Receipt.Data, logo: Bitmap?): String {
-        val bmp = render(Receipt.blocks(d, withLogo = logo != null), logo)
+        val drawn = render(Receipt.blocks(d, withLogo = logo != null), logo)
+        // PNG RGB senza trasparenza (come gli esempi che stampano sull'S1F2), al più 256 KB
+        val bmp = drawn.copy(Bitmap.Config.RGB_565, false)
+        drawn.recycle()
         val out = ByteArrayOutputStream()
         bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
         bmp.recycle()

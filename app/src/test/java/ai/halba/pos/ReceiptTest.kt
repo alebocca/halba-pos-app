@@ -58,8 +58,7 @@ class ReceiptTest {
 
     @Test fun xhtmlIsOnlyTheImage() {
         val x = Receipt.imageXhtml("AAAA")
-        assertTrue(x.contains("<body><img src=\"data:image/png;base64,AAAA\" alt=\"\"/></body>"))
-        assertEquals(1, Regex("<img ").findAll(x).count())
-        assertTrue(x.startsWith("<?xml"))
+        assertEquals("<?xml version=\"1.0\" encoding=\"UTF-8\"?><img src=\"data:image/png;base64, AAAA\"/>", x)
+        assertTrue("niente html né body", !x.contains("<html") && !x.contains("<body"))
     }
 }

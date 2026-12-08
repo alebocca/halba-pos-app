@@ -125,14 +125,14 @@ class AdyenReader(private val api: HalbaApi) : CardReader {
 
     // Scontrino stampato dall'app di pagamento di Adyen con la Terminal API locale (PrintRequest): serve per i metodi con
     // QR, che Adyen non conosce. Le carte le stampa Adyen da sola (impostazioni receiptPrinting).
-    // Principale: XHTML con dentro solo l'immagine dello scontrino (l'S1F2 dell'XHTML stampa solo immagini in Base64,
-    // supporto Adyen 08/12; prima l'XHTML con testo rispondeva Success senza stampare). Riserva: la versione di testo,
+    // Principale: XHTML con dentro solo l'<img> dello scontrino e qualificatore "Document" (l'S1F2 dell'XHTML stampa solo
+    // immagini in Base64, supporto Adyen 08/12; un documento XHTML completo risponde Success senza stampare). Riserva: la versione di testo,
     // se l'immagine non c'è o non riesce. Nell'ambiente di test si stampano entrambe, finché non è provata sull'S1F2.
     override suspend fun print(lines: List<ReceiptLine>, xhtml: String?): Boolean {
         if (crypto == null || poiid == null) runCatching { connect() }
         if (crypto == null || poiid == null) return false
         val image = xhtml?.let {
-            printRequest(JSONObject().put("OutputFormat", "XHTML").put("OutputXHTML", java.util.Base64.getEncoder().encodeToString(it.toByteArray(Charsets.UTF_8))), "print image")
+            printRequest(JSONObject().put("OutputFormat", "XHTML").put("OutputXHTML", java.util.Base64.getEncoder().encodeToString(it.toByteArray(Charsets.UTF_8))), "print image", "Document")
         } ?: false
         if (image && environment != "test") return true
         val text = org.json.JSONArray()

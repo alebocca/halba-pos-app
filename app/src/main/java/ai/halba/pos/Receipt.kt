@@ -217,8 +217,9 @@ object Receipt {
         return out
     }
 
-    // Documento per OutputXHTML: soltanto l'immagine dello scontrino (PNG in Base64), come chiede Adyen
+    // Contenuto di OutputXHTML: soltanto l'elemento <img> con il PNG in Base64 (prologo XML facoltativo), senza html, head
+    // e body. Con un documento XHTML completo l'S1F2 risponde Success e non stampa nulla (prova del 08/12); così fanno
+    // anche le integrazioni che stampano immagini sull'S1F2 (con DocumentQualifier "Document")
     fun imageXhtml(pngBase64: String): String =
-        """<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">""" +
-            """<html xmlns="http://www.w3.org/1999/xhtml"><head><title>receipt</title></head><body><img src="data:image/png;base64,$pngBase64" alt=""/></body></html>"""
+        """<?xml version="1.0" encoding="UTF-8"?><img src="data:image/png;base64, $pngBase64"/>"""
 }

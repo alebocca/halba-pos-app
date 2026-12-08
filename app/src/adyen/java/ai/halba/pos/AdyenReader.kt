@@ -36,7 +36,8 @@ class AdyenReader(private val api: HalbaApi) : CardReader {
     // Passo corrente, per la diagnosi a distanza (halba lo riceve con ogni chiamata, X-Reader-Status)
     @Volatile private var step: String = "not connected"
     @Volatile private var probe: String = ""
-    override val diagnostics: String get() = "adyen ${BuildConfig.VERSION_NAME}: ${if (probe.isEmpty()) "" else "[$probe] "}$step"
+    // Con il POIID: halba lo usa per leggere le impostazioni del terminale su Adyen (controllo della chiave di cifratura)
+    override val diagnostics: String get() = "adyen ${BuildConfig.VERSION_NAME}${poiid?.let { " $it" } ?: ""}: ${if (probe.isEmpty()) "" else "[$probe] "}$step"
     private fun step(s: String) { step = s.take(240) }
 
     override val label = "Adyen"

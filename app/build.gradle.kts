@@ -11,8 +11,8 @@ android {
         applicationId = "ai.halba.pos"
         minSdk = 26
         targetSdk = 36
-        versionCode = 17
-        versionName = "0.3.5"
+        versionCode = 18
+        versionName = "0.3.6"
         // Sandbox di halba: in produzione https://api.halba.ai
         buildConfigField("String", "HALBA_API", "\"https://api.sandbox.halba.ai\"")
     }

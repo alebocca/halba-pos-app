@@ -24,6 +24,17 @@ class ReceiptTest {
         assertTrue(t.all { it.length <= Receipt.WIDTH })
     }
 
+    @Test fun copiesFromTheTerminalSetting() {
+        assertEquals(listOf(false), Receipt.copies(null))
+        assertEquals(listOf(false), Receipt.copies("customer"))
+        assertEquals(listOf(true), Receipt.copies("merchant"))
+        assertEquals(listOf(true, false), Receipt.copies("both"))
+        assertEquals(emptyList<Boolean>(), Receipt.copies("none"))
+        val t = Receipt.text(data(Receipt.Outcome.APPROVED).copy(merchantCopy = true)).map { it.text }
+        assertTrue("COPIA ESERCENTE" in t)
+        assertTrue("COPIA CLIENTE" !in t && "Conservare questo scontrino" !in t)
+    }
+
     @Test fun declinedHasReasonAndNoCharge() {
         val lines = Receipt.text(data(Receipt.Outcome.DECLINED, method = "PayPal"))
         val t = lines.map { it.text }

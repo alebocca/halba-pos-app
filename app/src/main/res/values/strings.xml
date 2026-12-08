@@ -97,6 +97,15 @@
     <string name="terminal_i_contact_v" formatted="false">12 s ago</string>
     <string name="terminal_menu_setup" formatted="false">Set up again</string>
     <string name="terminal_menu_refresh" formatted="false">Refresh idle screen</string>
+    <string name="terminal_menu_receipt" formatted="false">Receipt</string>
+    <string name="terminal_receipt_title" formatted="false">Receipt copies</string>
+    <string name="terminal_receipt_text" formatted="false">What the terminal prints after each card or QR payment.</string>
+    <string name="terminal_receipt_customer" formatted="false">Customer copy</string>
+    <string name="terminal_receipt_merchant" formatted="false">Merchant copy</string>
+    <string name="terminal_receipt_both" formatted="false">Customer and merchant copies</string>
+    <string name="terminal_receipt_none" formatted="false">No receipt</string>
+    <string name="terminal_receipt_none_sub" formatted="false">Only the till\'s fiscal receipt</string>
+    <string name="terminal_receipt_card_pending" formatted="false">Saved for QR payments. Card receipts could not be set on the payment app yet: ask your halba admin to check the PSP connection.</string>
     <string name="terminal_menu_unpair" formatted="false">Unpair terminal</string>
     <string name="terminal_menu_exit" formatted="false">Exit app</string>
     <string name="terminal_c_unpair_t" formatted="false">Unpair this terminal?</string>

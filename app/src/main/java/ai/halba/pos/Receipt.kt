@@ -28,27 +28,36 @@ object Receipt {
         val currency: String,
         val outcome: Outcome,
         val reason: String? = null, //  chiave r_* di receipt.json per i rifiuti
+        val merchantCopy: Boolean = false, //  copia per l'esercente (impostazione receipt_copies del terminale)
     )
+
+    // Copie da stampare secondo receipt_copies della configurazione: prima quella dell'esercente, poi quella del cliente
+    fun copies(setting: String?): List<Boolean> = when (setting) {
+        "merchant" -> listOf(true)
+        "both" -> listOf(true, false)
+        "none" -> emptyList()
+        else -> listOf(false)
+    }
 
     private val STRINGS = mapOf(
         "it" to mapOf(
             "date" to "Data", "terminal" to "Terminale", "method" to "Metodo", "order" to "Ordine", "ref_halba" to "Rif. halba", "ref_psp" to "Rif. PSP", "payer" to "Conto", "vat" to "P. IVA",
             "approved" to "APPROVATO", "declined" to "RIFIUTATO", "cancelled" to "ANNULLATO", "incomplete" to "NON COMPLETATO",
-            "copy_customer" to "COPIA CLIENTE", "keep" to "Conservare questo scontrino", "thanks" to "Grazie", "not_fiscal" to "Non costituisce documento fiscale", "no_charge" to "Nessun addebito.",
+            "copy_customer" to "COPIA CLIENTE", "copy_merchant" to "COPIA ESERCENTE", "keep" to "Conservare questo scontrino", "thanks" to "Grazie", "not_fiscal" to "Non costituisce documento fiscale", "no_charge" to "Nessun addebito.",
             "r_insufficient_funds" to "Fondi insufficienti sul conto.", "r_provider_declined" to "Pagamento rifiutato dal fornitore del metodo.", "r_limit_exceeded" to "Limite di spesa superato.",
             "r_method_unavailable" to "Metodo non disponibile al momento.", "r_generic" to "Pagamento non autorizzato.", "r_cancelled" to "Pagamento annullato prima della conferma.", "r_qr_expired" to "Il codice QR è scaduto.",
         ),
         "en" to mapOf(
             "date" to "Date", "terminal" to "Terminal", "method" to "Method", "order" to "Order", "ref_halba" to "halba ref.", "ref_psp" to "PSP ref.", "payer" to "Account", "vat" to "VAT no.",
             "approved" to "APPROVED", "declined" to "DECLINED", "cancelled" to "CANCELLED", "incomplete" to "NOT COMPLETED",
-            "copy_customer" to "CUSTOMER COPY", "keep" to "Keep this receipt", "thanks" to "Thank you", "not_fiscal" to "This is not a tax document", "no_charge" to "You were not charged.",
+            "copy_customer" to "CUSTOMER COPY", "copy_merchant" to "MERCHANT COPY", "keep" to "Keep this receipt", "thanks" to "Thank you", "not_fiscal" to "This is not a tax document", "no_charge" to "You were not charged.",
             "r_insufficient_funds" to "Insufficient funds.", "r_provider_declined" to "Payment declined by the payment provider.", "r_limit_exceeded" to "Spending limit exceeded.",
             "r_method_unavailable" to "Payment method unavailable right now.", "r_generic" to "Payment not authorised.", "r_cancelled" to "Payment cancelled before confirmation.", "r_qr_expired" to "The QR code expired.",
         ),
         "de" to mapOf(
             "date" to "Datum", "terminal" to "Terminal", "method" to "Zahlart", "order" to "Bestellung", "ref_halba" to "halba-Ref.", "ref_psp" to "PSP-Ref.", "payer" to "Konto", "vat" to "USt-IdNr.",
             "approved" to "GENEHMIGT", "declined" to "ABGELEHNT", "cancelled" to "ABGEBROCHEN", "incomplete" to "NICHT ABGESCHLOSSEN",
-            "copy_customer" to "KUNDENBELEG", "keep" to "Beleg bitte aufbewahren", "thanks" to "Danke", "not_fiscal" to "Kein steuerlicher Beleg", "no_charge" to "Es wurde nichts abgebucht.",
+            "copy_customer" to "KUNDENBELEG", "copy_merchant" to "HÄNDLERBELEG", "keep" to "Beleg bitte aufbewahren", "thanks" to "Danke", "not_fiscal" to "Kein steuerlicher Beleg", "no_charge" to "Es wurde nichts abgebucht.",
             "r_insufficient_funds" to "Nicht genügend Guthaben.", "r_provider_declined" to "Zahlung vom Anbieter abgelehnt.", "r_limit_exceeded" to "Ausgabenlimit überschritten.",
             "r_method_unavailable" to "Zahlart derzeit nicht verfügbar.", "r_generic" to "Zahlung nicht autorisiert.", "r_cancelled" to "Zahlung vor Bestätigung abgebrochen.", "r_qr_expired" to "Der QR-Code ist abgelaufen.",
         ),
@@ -148,8 +157,8 @@ object Receipt {
         val reasonKey = when (d.outcome) { Outcome.DECLINED -> d.reason ?: "r_generic"; Outcome.CANCELLED -> "r_cancelled"; Outcome.INCOMPLETE -> "r_qr_expired"; else -> null }
         reasonKey?.let { k -> wrap(t(d, k), 2).forEach { result += ReceiptLine(it, centred = true) } }
         if (d.outcome != Outcome.APPROVED) result += ReceiptLine(t(d, "no_charge"), bold = true, centred = true)
-        val closing = mutableListOf(ReceiptLine(t(d, "copy_customer"), bold = true, centred = true))
-        if (d.outcome == Outcome.APPROVED) { closing += ReceiptLine(t(d, "keep"), centred = true); closing += ReceiptLine(t(d, "thanks"), centred = true) }
+        val closing = mutableListOf(ReceiptLine(t(d, if (d.merchantCopy) "copy_merchant" else "copy_customer"), bold = true, centred = true))
+        if (d.outcome == Outcome.APPROVED && !d.merchantCopy) { closing += ReceiptLine(t(d, "keep"), centred = true); closing += ReceiptLine(t(d, "thanks"), centred = true) }
         if (d.lang == "it") wrap(t(d, "not_fiscal"), 2).forEach { closing += ReceiptLine(it, centred = true) }
 
         var dropVat = false
@@ -210,8 +219,8 @@ object Receipt {
         reasonKey?.let { out += Block.Line(t(d, it), 20) }
         if (d.outcome != Outcome.APPROVED) out += Block.Line(t(d, "no_charge"), 20, bold = true)
         rule()
-        out += Block.Line(t(d, "copy_customer"), 20, bold = true)
-        if (d.outcome == Outcome.APPROVED) { out += Block.Line(t(d, "keep"), 20); out += Block.Line(t(d, "thanks"), 20) }
+        out += Block.Line(t(d, if (d.merchantCopy) "copy_merchant" else "copy_customer"), 20, bold = true)
+        if (d.outcome == Outcome.APPROVED && !d.merchantCopy) { out += Block.Line(t(d, "keep"), 20); out += Block.Line(t(d, "thanks"), 20) }
         if (d.lang == "it") out += Block.Line(t(d, "not_fiscal"), 18)
         out += Block.Gap(16)
         return out

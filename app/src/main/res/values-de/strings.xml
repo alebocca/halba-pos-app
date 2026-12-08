@@ -97,6 +97,15 @@
     <string name="terminal_i_contact_v" formatted="false">vor 12 s</string>
     <string name="terminal_menu_setup" formatted="false">Neu einrichten</string>
     <string name="terminal_menu_refresh" formatted="false">Ruhebildschirm aktualisieren</string>
+    <string name="terminal_menu_receipt" formatted="false">Beleg</string>
+    <string name="terminal_receipt_title" formatted="false">Belegkopien</string>
+    <string name="terminal_receipt_text" formatted="false">Was das Terminal nach jeder Karten- oder QR-Zahlung druckt.</string>
+    <string name="terminal_receipt_customer" formatted="false">Kundenbeleg</string>
+    <string name="terminal_receipt_merchant" formatted="false">Händlerbeleg</string>
+    <string name="terminal_receipt_both" formatted="false">Kunden- und Händlerbeleg</string>
+    <string name="terminal_receipt_none" formatted="false">Kein Beleg</string>
+    <string name="terminal_receipt_none_sub" formatted="false">Nur der Steuerbeleg der Kasse</string>
+    <string name="terminal_receipt_card_pending" formatted="false">Für QR-Zahlungen gespeichert. Für Karten konnte es in der Zahlungs-App noch nicht eingestellt werden: Bitten Sie Ihren halba-Admin, die PSP-Verbindung zu prüfen.</string>
     <string name="terminal_menu_unpair" formatted="false">Terminal trennen</string>
     <string name="terminal_menu_exit" formatted="false">App beenden</string>
     <string name="terminal_c_unpair_t" formatted="false">Dieses Terminal trennen?</string>

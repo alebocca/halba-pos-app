@@ -958,6 +958,7 @@ class MainActivity : AppCompatActivity() {
         pg.body.addView(u.menuRow("settings", s(R.string.terminal_menu_setup)) {
             confirm(pg.root, s(R.string.terminal_c_setup_t), s(R.string.terminal_c_setup_x), s(R.string.terminal_c_setup_ok)) { setupStore(pin, fromMenu = true) }
         })
+        pg.body.addView(u.menuRow("printer", s(R.string.terminal_menu_receipt)) { receiptCopiesPage(pin) })
         pg.body.addView(u.menuRow("refresh", s(R.string.terminal_menu_refresh)) {
             lifecycleScope.launch { runCatching { apply(api.config()) }; screen.clear(); runCatching { screen.sync(config?.optJSONObject("screen")) }; loadLogo(); backToIdle() }
         })
@@ -968,6 +969,47 @@ class MainActivity : AppCompatActivity() {
             confirm(pg.root, s(R.string.terminal_c_exit_t), s(R.string.terminal_c_exit_x), s(R.string.terminal_c_exit_ok)) { finishAndRemoveTask() }
         })
         pg.bottom.addView(u.textButton(s(R.string.terminal_menu_close)) { backToIdle() })
+        show(pg.root)
+        inactivity(120_000)
+    }
+
+    // Copie dello scontrino (receipt_copies): carte e QR. Le carte le stampa l'app di pagamento del PSP, che halba imposta;
+    // i QR li stampa l'app. Nessuna copia: vale la ricevuta fiscale della cassa
+    private fun receiptCopiesPage(pin: String?, notice: String? = null) {
+        val u = light
+        val current = config?.optJSONObject("terminal")?.optString("receipt_copies")?.takeIf { it.isNotEmpty() && it != "null" } ?: "customer"
+        val pg = u.page(center = false)
+        pg.header.addView(View(this), LinearLayout.LayoutParams(1, Halba.px(this, 24f)))
+        u.add(pg.body, u.text(s(R.string.terminal_receipt_title), Type.TITLE, center = false), gravity = Gravity.START)
+        u.add(pg.body, u.text(s(R.string.terminal_receipt_text), Type.TEXT, center = false), top = 8f)
+        val options = listOf(
+            "customer" to R.string.terminal_receipt_customer, "merchant" to R.string.terminal_receipt_merchant,
+            "both" to R.string.terminal_receipt_both, "none" to R.string.terminal_receipt_none,
+        )
+        val status = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        if (notice != null) status.addView(u.note("warn", notice))
+        var saving = false
+        for ((value, label) in options) {
+            pg.body.addView(u.choiceRow(s(label), if (value == "none") s(R.string.terminal_receipt_none_sub) else null, value == current) {
+                if (saving || value == current) return@choiceRow
+                saving = true
+                lifecycleScope.launch {
+                    try {
+                        val r = api.configure(null, null, pin, receiptCopies = value)
+                        apply(r)
+                        // Carte: l'impostazione presso il PSP può non riuscire (ruolo della chiave); vale comunque per i QR
+                        val printing = r.optJSONObject("receipt_printing")?.optString("result")
+                        receiptCopiesPage(pin, if (printing != null && printing != "ok" && printing != "not_supported") s(R.string.terminal_receipt_card_pending) else null)
+                    } catch (e: Exception) {
+                        saving = false
+                        status.removeAllViews()
+                        status.addView(u.note("danger", e.message ?: s(R.string.terminal_net_title)))
+                    }
+                }
+            })
+        }
+        pg.body.addView(status, LinearLayout.LayoutParams(-1, -2))
+        pg.bottom.addView(u.textButton(s(R.string.terminal_back)) { staffMenu(pin) })
         show(pg.root)
         inactivity(120_000)
     }
@@ -1377,15 +1419,17 @@ class MainActivity : AppCompatActivity() {
         )
         // Logo di halba (design system, terminal/receipt): il logo del merchant arriverà dalla dashboard
         // Lo scontrino si disegna come un'unica immagine larga 384 punti (ReceiptImage), fuori dal thread dell'interfaccia
+        // Copie scelte per il terminale (receipt_copies): esercente e/o cliente, nessuna se vale la ricevuta della cassa
+        val copies = Receipt.copies(cfg?.optJSONObject("terminal")?.optString("receipt_copies"))
+        if (copies.isEmpty()) return
         lifecycleScope.launch {
-            runCatching {
-                val image = withContext(Dispatchers.Default) {
-                    runCatching {
-                        val logo = assets.open("receipt/halba-receipt-logo-384x156.png").use { android.graphics.BitmapFactory.decodeStream(it) }
-                        Receipt.imageXhtml(ReceiptImage.pngBase64(d, logo))
-                    }.getOrNull()
+            val logo = runCatching { assets.open("receipt/halba-receipt-logo-384x156.png").use { android.graphics.BitmapFactory.decodeStream(it) } }.getOrNull()
+            for (merchantCopy in copies) {
+                val copy = d.copy(merchantCopy = merchantCopy)
+                runCatching {
+                    val image = withContext(Dispatchers.Default) { runCatching { Receipt.imageXhtml(ReceiptImage.pngBase64(copy, logo)) }.getOrNull() }
+                    reader.print(Receipt.text(copy), image)
                 }
-                reader.print(Receipt.text(d), image)
             }
         }
     }

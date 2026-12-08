@@ -55,8 +55,10 @@ class HalbaApi(private val base: String) {
     suspend fun commands(): JSONObject = call("GET", "/v1/devices/commands?wait=25", timeoutMs = 40_000)
     suspend fun connectionToken(): JSONObject = call("POST", "/v1/devices/stripe/connection_token", JSONObject())
     suspend fun payment(id: String): JSONObject = call("GET", "/v1/devices/payments/$id")
-    suspend fun result(id: String, status: String, code: String? = null, message: String? = null): JSONObject {
+    // method: metodo incassato (card), restituito alla cassa con l'esito
+    suspend fun result(id: String, status: String, code: String? = null, message: String? = null, method: String? = "card"): JSONObject {
         val body = JSONObject().put("status", status)
+        if (method != null) body.put("method", method)
         if (code != null || message != null) body.put("failure", JSONObject().put("code", code ?: status).put("message", message ?: ""))
         return call("POST", "/v1/devices/payments/$id/result", body)
     }
@@ -67,8 +69,9 @@ class HalbaApi(private val base: String) {
     // Configurazione: negozio, nome, PIN impostato, schermo a riposo (link temporaneo al file)
     suspend fun config(): JSONObject = call("GET", "/v1/devices/config")
     suspend fun stores(): JSONObject = call("GET", "/v1/devices/stores")
-    suspend fun configure(store: String?, label: String?, pin: String?): JSONObject {
+    suspend fun configure(store: String?, label: String?, pin: String?, receiptCopies: String? = null): JSONObject {
         val body = JSONObject()
+        if (receiptCopies != null) body.put("receipt_copies", receiptCopies)
         if (store != null) body.put("store", store)
         if (label != null) body.put("label", label)
         if (pin != null) body.put("pin", pin)

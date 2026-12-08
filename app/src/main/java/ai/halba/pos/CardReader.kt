@@ -19,7 +19,7 @@ interface CardReader {
     val diagnostics: String? get() = null
     // Stampa sulla stampante del terminale (scontrino dei metodi con QR, che il PSP non conosce): righe di testo,
     // in grassetto e centrate se richiesto. false se il terminale non stampa
-    // xhtml: versione con il logo (principale); se il terminale non la stampa, si usano le righe di testo
+    // xhtml: documento con l'immagine dello scontrino (principale); se il terminale non la stampa, le righe di testo
     suspend fun print(lines: List<ReceiptLine>, xhtml: String? = null): Boolean = false
 }
 

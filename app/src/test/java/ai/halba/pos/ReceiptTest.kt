@@ -45,10 +45,21 @@ class ReceiptTest {
         assertEquals("tp_7Hk2...a3Q9xA", Receipt.middle("tp_7Hk2mABCDEFGHIJKLXa3Q9xA", 16))
     }
 
-    @Test fun xhtmlHasLogoAndOutcome() {
-        val x = Receipt.xhtml(data(Receipt.Outcome.INCOMPLETE, lang = "de"), "AAAA")
-        assertTrue(x.contains("data:image/png;base64,AAAA"))
-        assertTrue(x.contains("NICHT ABGESCHLOSSEN"))
-        assertTrue(x.contains("24,90 €"))
+    @Test fun imageBlocksFollowTheXhtmlTemplate() {
+        val b = Receipt.blocks(data(Receipt.Outcome.INCOMPLETE, lang = "de"), withLogo = true)
+        assertEquals(Receipt.Block.Logo, b.first())
+        assertTrue(Receipt.Block.Boxed("NICHT ABGESCHLOSSEN", 30) in b)
+        assertTrue(Receipt.Block.Line("24,90 €", 48, bold = true) in b)
+        assertTrue(Receipt.Block.Row("halba-Ref.", "tp_7Hk2…a3Q9xA") in b)
+        assertTrue(Receipt.Block.Line("Es wurde nichts abgebucht.", 20, bold = true) in b)
+        assertTrue("not_fiscal solo in Italia", b.none { it is Receipt.Block.Line && it.text.contains("steuerlich") })
+        assertTrue(Receipt.blocks(data(Receipt.Outcome.APPROVED), withLogo = false).none { it == Receipt.Block.Logo })
+    }
+
+    @Test fun xhtmlIsOnlyTheImage() {
+        val x = Receipt.imageXhtml("AAAA")
+        assertTrue(x.contains("<body><img src=\"data:image/png;base64,AAAA\" alt=\"\"/></body>"))
+        assertEquals(1, Regex("<img ").findAll(x).count())
+        assertTrue(x.startsWith("<?xml"))
     }
 }

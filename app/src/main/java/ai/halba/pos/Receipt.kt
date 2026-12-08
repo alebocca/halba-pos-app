@@ -3,7 +3,7 @@ package ai.halba.pos
 import java.util.Calendar
 
 // Scontrino dei metodi con QR (design system: terminal-receipt.md e terminal/receipt/receipt.json). Due versioni con lo
-// stesso contenuto: XHTML con il logo (principale) e solo testo (riserva, 30 caratteri per riga). Righe senza dato non
+// stesso contenuto: immagine con il logo (principale) e solo testo (riserva, 30 caratteri per riga). Righe senza dato non
 // si stampano; il codice tecnico del rifiuto mai, solo un motivo per il cliente.
 object Receipt {
     const val WIDTH = 30
@@ -169,42 +169,56 @@ object Receipt {
         return out
     }
 
-    private fun x(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+    // Versione immagine (principale). Sull'S1F2 l'app di pagamento di Adyen stampa dell'XHTML solo un'immagine in Base64
+    // (supporto Adyen, 08/12): lo scontrino intero, logo compreso, si disegna come un'unica immagine larga 384 punti
+    // (la carta dell'S1F2) e si manda dentro OutputXHTML. Qui la disposizione, uguale ai modelli XHTML del design system
+    // (terminal/receipt/xhtml); il disegno lo fa ReceiptImage.
+    const val PAPER_PX = 384
 
-    // Versione XHTML con il logo (PNG a 1 bit in Base64), come i modelli del design system (terminal/receipt/xhtml)
-    fun xhtml(d: Data, logoPngBase64: String?): String {
-        val sep = """<p style="margin:8px 0;border-top:2px solid #000;font-size:2px;line-height:2px;height:2px">&#160;</p>"""
-        fun p(s: String, style: String = "") = """<p style="text-align:center;margin:0;$style">${x(s)}</p>"""
-        fun tr(label: String, value: String) = """<tr><td style="text-align:left;vertical-align:top">${x(label)}</td><td style="text-align:right">${x(value)}</td></tr>"""
+    sealed class Block {
+        data class Line(val text: String, val size: Int, val bold: Boolean = false) : Block() //  centrata
+        data class Row(val label: String, val value: String) : Block() //                        etichetta a sinistra, valore a destra
+        data class Boxed(val text: String, val size: Int) : Block() //                           esito in un riquadro
+        data class Rule(val thickness: Int = 2) : Block()
+        data class Gap(val px: Int) : Block()
+        object Logo : Block()
+    }
+
+    fun blocks(d: Data, withLogo: Boolean): List<Block> {
+        val out = mutableListOf<Block>()
         val outcomeKey = when (d.outcome) { Outcome.APPROVED -> "approved"; Outcome.DECLINED -> "declined"; Outcome.CANCELLED -> "cancelled"; Outcome.INCOMPLETE -> "incomplete" }
         val reasonKey = when (d.outcome) { Outcome.DECLINED -> d.reason ?: "r_generic"; Outcome.CANCELLED -> "r_cancelled"; Outcome.INCOMPLETE -> "r_qr_expired"; else -> null }
-        val b = StringBuilder()
-        b.append("""<html xmlns="http://www.w3.org/1999/xhtml" lang="${d.lang}"><body style="width:384px;margin:0;font-size:20px;line-height:26px">""")
-        if (logoPngBase64 != null) b.append("""<p style="text-align:center;margin:0"><img src="data:image/png;base64,$logoPngBase64" width="384" alt=""/></p>""")
-        d.merchant?.let { b.append(p(it, "font-weight:bold;font-size:22px")) }
-        d.store?.let { b.append(p(it)) }
-        d.address?.let { b.append(p(it)) }
-        d.vat?.let { b.append(p("${t(d, "vat")} $it")) }
-        b.append(sep)
-        b.append("""<table width="100%" style="font-size:20px"><tbody>""")
-        b.append(tr(t(d, "date"), date(d)))
-        d.terminal?.let { b.append(tr(t(d, "terminal"), it)) }
-        b.append(tr(t(d, "method"), d.method))
-        d.order?.let { b.append(tr(t(d, "order"), middle(it, 20))) }
-        b.append(tr(t(d, "ref_halba"), middle(d.halbaRef, 16).replace("...", "…")))
-        d.pspRef?.let { b.append(tr(t(d, "ref_psp"), middle(it, 20))) }
-        d.payer?.let { b.append(tr(t(d, "payer"), it)) }
-        b.append("</tbody></table>")
-        b.append(sep)
-        b.append(p(amount(d), "font-weight:bold;font-size:48px;line-height:56px"))
-        b.append("""<p style="text-align:center;font-weight:bold;font-size:30px;line-height:38px;border:3px solid #000;margin:6px 24px 8px">${x(t(d, outcomeKey))}</p>""")
-        reasonKey?.let { b.append(p(t(d, it))) }
-        if (d.outcome != Outcome.APPROVED) b.append(p(t(d, "no_charge"), "font-weight:bold"))
-        b.append(sep)
-        b.append(p(t(d, "copy_customer"), "font-weight:bold"))
-        if (d.outcome == Outcome.APPROVED) { b.append(p(t(d, "keep"))); b.append(p(t(d, "thanks"))) }
-        if (d.lang == "it") b.append(p(t(d, "not_fiscal"), "font-size:18px"))
-        b.append("</body></html>")
-        return b.toString()
+        fun rule() { out += Block.Gap(8); out += Block.Rule(); out += Block.Gap(8) }
+        if (withLogo) { out += Block.Logo; out += Block.Gap(6) }
+        d.merchant?.let { out += Block.Line(it, 24, bold = true) }
+        d.store?.let { out += Block.Line(it, 20) }
+        d.address?.let { out += Block.Line(it, 20) }
+        d.vat?.let { out += Block.Line("${t(d, "vat")} $it", 20) }
+        rule()
+        out += Block.Row(t(d, "date"), date(d))
+        d.terminal?.let { out += Block.Row(t(d, "terminal"), it) }
+        out += Block.Row(t(d, "method"), d.method)
+        d.order?.let { out += Block.Row(t(d, "order"), middle(it, 20)) }
+        out += Block.Row(t(d, "ref_halba"), middle(d.halbaRef, 16).replace("...", "…"))
+        d.pspRef?.let { out += Block.Row(t(d, "ref_psp"), middle(it, 20)) }
+        d.payer?.let { out += Block.Row(t(d, "payer"), it) }
+        rule()
+        out += Block.Line(amount(d), 48, bold = true)
+        out += Block.Gap(6)
+        out += Block.Boxed(t(d, outcomeKey), 30)
+        out += Block.Gap(8)
+        reasonKey?.let { out += Block.Line(t(d, it), 20) }
+        if (d.outcome != Outcome.APPROVED) out += Block.Line(t(d, "no_charge"), 20, bold = true)
+        rule()
+        out += Block.Line(t(d, "copy_customer"), 20, bold = true)
+        if (d.outcome == Outcome.APPROVED) { out += Block.Line(t(d, "keep"), 20); out += Block.Line(t(d, "thanks"), 20) }
+        if (d.lang == "it") out += Block.Line(t(d, "not_fiscal"), 18)
+        out += Block.Gap(16)
+        return out
     }
+
+    // Documento per OutputXHTML: soltanto l'immagine dello scontrino (PNG in Base64), come chiede Adyen
+    fun imageXhtml(pngBase64: String): String =
+        """<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">""" +
+            """<html xmlns="http://www.w3.org/1999/xhtml"><head><title>receipt</title></head><body><img src="data:image/png;base64,$pngBase64" alt=""/></body></html>"""
 }

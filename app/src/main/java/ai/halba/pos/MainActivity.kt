@@ -1376,8 +1376,18 @@ class MainActivity : AppCompatActivity() {
             outcome = outcome, reason = if (outcome == Receipt.Outcome.DECLINED) Receipt.reasonKey(why) else null,
         )
         // Logo di halba (design system, terminal/receipt): il logo del merchant arriverà dalla dashboard
-        val logo = runCatching { assets.open("receipt/halba-receipt-logo-384x156.png").use { java.util.Base64.getEncoder().encodeToString(it.readBytes()) } }.getOrNull()
-        lifecycleScope.launch { runCatching { reader.print(Receipt.text(d), Receipt.xhtml(d, logo)) } }
+        // Lo scontrino si disegna come un'unica immagine larga 384 punti (ReceiptImage), fuori dal thread dell'interfaccia
+        lifecycleScope.launch {
+            runCatching {
+                val image = withContext(Dispatchers.Default) {
+                    runCatching {
+                        val logo = assets.open("receipt/halba-receipt-logo-384x156.png").use { android.graphics.BitmapFactory.decodeStream(it) }
+                        Receipt.imageXhtml(ReceiptImage.pngBase64(d, logo))
+                    }.getOrNull()
+                }
+                reader.print(Receipt.text(d), image)
+            }
+        }
     }
 
     // --- F. Esito: torna a riposo da solo dopo 4 s (barra di 8 dp e conto alla rovescia) ---

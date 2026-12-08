@@ -122,18 +122,18 @@ class AdyenReader(private val api: HalbaApi) : CardReader {
         }
     }
 
-    // Scontrino stampato dall'app di pagamento di Adyen con la Terminal API locale (PrintRequest, testo): serve per i
-    // metodi con QR, che Adyen non conosce. Le carte le stampa Adyen da sola (impostazioni receiptPrinting)
+    // Scontrino stampato dall'app di pagamento di Adyen con la Terminal API locale (PrintRequest): serve per i metodi con
+    // QR, che Adyen non conosce. Le carte le stampa Adyen da sola (impostazioni receiptPrinting).
+    // Principale: XHTML con dentro solo l'immagine dello scontrino (l'S1F2 dell'XHTML stampa solo immagini in Base64,
+    // supporto Adyen 08/12; prima l'XHTML con testo rispondeva Success senza stampare). Riserva: la versione di testo,
+    // se l'immagine non c'è o non riesce. Nell'ambiente di test si stampano entrambe, finché non è provata sull'S1F2.
     override suspend fun print(lines: List<ReceiptLine>, xhtml: String?): Boolean {
         if (crypto == null || poiid == null) runCatching { connect() }
         if (crypto == null || poiid == null) return false
-        // XHTML con il logo: l'app di pagamento risponde Success ma sull'S1F2 non stampa nulla (prova del 21/11). Finché
-        // non è chiarito con Adyen, lo scontrino è la versione di testo, che stampa; in test si prova anche l'XHTML come
-        // "Document" (il qualificatore che Adyen indica per l'XHTML), per vedere se esce
-        if (xhtml != null && xhtmlTrial) for ((n, doc) in xhtmlTrials(xhtml).withIndex()) {
-            val content = JSONObject().put("OutputFormat", "XHTML").put("OutputXHTML", java.util.Base64.getEncoder().encodeToString(doc.toByteArray(Charsets.UTF_8)))
-            printRequest(content, "print xhtml ${n + 1}", "CustomerReceipt")
-        }
+        val image = xhtml?.let {
+            printRequest(JSONObject().put("OutputFormat", "XHTML").put("OutputXHTML", java.util.Base64.getEncoder().encodeToString(it.toByteArray(Charsets.UTF_8))), "print image")
+        } ?: false
+        if (image && environment != "test") return true
         val text = org.json.JSONArray()
         for (l in lines) {
             val o = JSONObject().put("Text", l.text).put("CharacterStyle", if (l.bold) "Bold" else "Normal").put("Alignment", if (l.centred) "Centred" else "Left").put("EndOfLineFlag", true)
@@ -141,24 +141,7 @@ class AdyenReader(private val api: HalbaApi) : CardReader {
             if (l.doubleHeight) o.put("CharacterHeight", "DoubleHeight")
             text.put(o)
         }
-        return printRequest(JSONObject().put("OutputFormat", "Text").put("OutputText", text), "print text")
-    }
-
-    // Prova dell'XHTML solo nell'ambiente di test (lo scontrino di testo si stampa comunque)
-    private val xhtmlTrial: Boolean get() = environment == "test"
-
-    // Tre varianti numerate per capire cosa l'app di pagamento di Adyen non stampa (29/11, dopo il logo dello scontrino
-    // configurato in Customer Area): 1) documento minimo con prologo XML, DOCTYPE XHTML 1.0 Strict e head, senza stili;
-    // 2) lo scontrino con lo stesso prologo ma senza l'immagine; 3) lo scontrino con prologo e immagine
-    private fun xhtmlTrials(xhtml: String): List<String> {
-        val prolog = """<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">"""
-        fun withHead(doc: String, label: String): String {
-            val body = Regex("<body[^>]*>").find(doc) ?: return prolog + doc
-            return prolog + doc.substring(0, body.range.first) + "<head><title>halba</title></head>" + body.value + "<p>$label</p>" + doc.substring(body.range.last + 1)
-        }
-        val minimal = prolog + """<html xmlns="http://www.w3.org/1999/xhtml"><head><title>halba</title></head><body><p>halba XHTML 1/3</p><p><b>Minimal</b></p><br/></body></html>"""
-        val noImage = xhtml.replace(Regex("""<p[^>]*><img [^>]*/></p>"""), "")
-        return listOf(minimal, withHead(noImage, "halba XHTML 2/3"), withHead(xhtml, "halba XHTML 3/3"))
+        return printRequest(JSONObject().put("OutputFormat", "Text").put("OutputText", text), "print text") || image
     }
 
     private suspend fun printRequest(content: JSONObject, what: String, qualifier: String = "CustomerReceipt"): Boolean {

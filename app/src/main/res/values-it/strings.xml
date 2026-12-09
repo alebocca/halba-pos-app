@@ -97,6 +97,15 @@
     <string name="terminal_i_contact_v" formatted="false">12 s fa</string>
     <string name="terminal_menu_setup" formatted="false">Rifai la configurazione</string>
     <string name="terminal_menu_refresh" formatted="false">Aggiorna lo schermo a riposo</string>
+    <string name="terminal_menu_receipt" formatted="false">Scontrino</string>
+    <string name="terminal_receipt_title" formatted="false">Copie dello scontrino</string>
+    <string name="terminal_receipt_text" formatted="false">Cosa stampa il terminale dopo ogni pagamento con carta o QR.</string>
+    <string name="terminal_receipt_customer" formatted="false">Copia cliente</string>
+    <string name="terminal_receipt_merchant" formatted="false">Copia esercente</string>
+    <string name="terminal_receipt_both" formatted="false">Copia cliente ed esercente</string>
+    <string name="terminal_receipt_none" formatted="false">Nessuno scontrino</string>
+    <string name="terminal_receipt_none_sub" formatted="false">Solo la ricevuta fiscale della cassa</string>
+    <string name="terminal_receipt_card_pending" formatted="false">Salvato per i pagamenti con QR. Per le carte non è stato ancora possibile impostarlo sull\'app di pagamento: chiedi all\'amministratore di halba di controllare la connessione del PSP.</string>
     <string name="terminal_menu_unpair" formatted="false">Scollega il terminale</string>
     <string name="terminal_menu_exit" formatted="false">Esci dall’app</string>
     <string name="terminal_c_unpair_t" formatted="false">Scollegare questo terminale?</string>
@@ -115,4 +124,17 @@
     <string name="terminal_nonet_text" formatted="false">La cassa non può inviare pagamenti a questo terminale in questo momento.</string>
     <string name="terminal_nonet_try" formatted="false">Nuovo tentativo in corso…</string>
     <string name="terminal_boot" formatted="false">Avvio di halba</string>
+    <string name="terminal_pending_title" formatted="false">Esito in verifica</string>
+    <string name="terminal_pending_do" formatted="false">La carta è stata letta. Non ripetere il pagamento: l\'esito comparirà a breve sulla cassa.</string>
+    <string name="terminal_receipt_ok" formatted="false">PAGAMENTO APPROVATO</string>
+    <string name="terminal_receipt_canceled" formatted="false">PAGAMENTO ANNULLATO</string>
+    <string name="terminal_receipt_declined" formatted="false">PAGAMENTO RIFIUTATO</string>
+    <string name="terminal_receipt_expired" formatted="false">PAGAMENTO NON COMPLETATO</string>
+    <string name="terminal_receipt_method" formatted="false">Metodo</string>
+    <string name="terminal_receipt_amount" formatted="false">Importo</string>
+    <string name="terminal_receipt_order" formatted="false">Ordine</string>
+    <string name="terminal_receipt_ref" formatted="false">Rif. halba</string>
+    <string name="terminal_receipt_thanks" formatted="false">Grazie</string>
+    <string name="terminal_choose_mode" formatted="false">Scegli come pagare</string>
+    <string name="terminal_native_follow" formatted="false">Inquadra il codice con {m} sul terminale</string>
 </resources>

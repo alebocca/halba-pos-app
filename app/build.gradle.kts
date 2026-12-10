@@ -11,8 +11,8 @@ android {
         applicationId = "ai.halba.pos"
         minSdk = 26
         targetSdk = 36
-        versionCode = 21
-        versionName = "0.3.9"
+        versionCode = 22
+        versionName = "0.4.0"
         // Sandbox di halba: in produzione https://api.halba.ai
         buildConfigField("String", "HALBA_API", "\"https://api.sandbox.halba.ai\"")
     }
@@ -45,7 +45,10 @@ android {
 kotlin { jvmToolchain(17) }
 
 dependencies {
-    "stripeImplementation"("com.stripe:stripeterminal:6.0.0")
+    // Apps on Devices: core (anche il lettore simulato dello sviluppo) e il driver del lettore del terminale (handoff).
+    // Non com.stripe:stripeterminal, che porta solo il core: sull'S700/S710 il lettore non si troverebbe
+    "stripeImplementation"("com.stripe:stripeterminal-core:6.0.0")
+    "stripeImplementation"("com.stripe:stripeterminal-appsondevices:6.0.0")
     implementation("androidx.appcompat:appcompat:1.7.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("com.google.zxing:core:3.5.3")

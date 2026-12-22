@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Test unitari (JVM, senza emulatore) dei tre flavor: scontrino per tutti, cifratura della Terminal API per Adyen.
+  # Compila anche il codice di ogni flavor: un errore di compilazione ferma la PR.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Test unitari
+        run: ./gradlew --no-daemon testStripeDebugUnitTest testAdyenDebugUnitTest testMyposDebugUnitTest
+      - name: Risultati
+        if: always()
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import glob, xml.etree.ElementTree as ET
+          print("| Flavor | Test | Falliti |\n|---|---|---|")
+          for d in sorted(glob.glob("app/build/test-results/*")):
+              t = f = 0
+              for x in glob.glob(d + "/*.xml"):
+                  r = ET.parse(x).getroot()
+                  t += int(r.get("tests")); f += int(r.get("failures")) + int(r.get("errors"))
+              print(f"| {d.split('/')[-1]} | {t} | {f} |")
+          PY

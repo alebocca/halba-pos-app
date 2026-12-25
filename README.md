@@ -18,6 +18,12 @@ One app per PSP, because SDKs, signing and stores differ:
 ./gradlew :app:assembleStripeDebug
 ```
 
+Unit tests (JVM, no emulator; the CI runs them on every pull request):
+
+```bash
+./gradlew testStripeDebugUnitTest testAdyenDebugUnitTest testMyposDebugUnitTest
+```
+
 ## What it does
 
 - **Pairing**: shows an 8-character code that the merchant enters in the halba dashboard; the device key is encrypted

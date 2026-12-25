@@ -82,6 +82,7 @@ class MainActivity : AppCompatActivity() {
     private var logo: Bitmap? = null
     private var collecting = false //            carta passata al lettore del PSP (handoff)
     private var onReturn: (() -> Unit)? = null
+    private var choosing: Job? = null //          scelta del metodo aperta: si controlla se la cassa annulla
     private var timeout: Runnable? = null //      inattività (PIN 30 s, menu 120 s)
     private var timeoutMs = 0L
     private var statusPill: View? = null
@@ -660,6 +661,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun backToIdle() {
         inactivity(null)
+        choosing?.cancel()
         busy = false
         waitForCommands()
     }
@@ -1087,6 +1089,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun choose(p: JSONObject) {
+        // Senza questo controllo un pagamento annullato dalla cassa terrebbe lo schermo, e fermi i pagamenti dopo
+        choosing?.cancel()
+        choosing = watchTill(p) { result(p, "till", null) }
         val u = light
         val pg = u.page(center = false)
         header(u, pg, p)
@@ -1157,7 +1162,7 @@ class MainActivity : AppCompatActivity() {
         result(p, "fail", "canceled")
     }
 
-    // La cassa annulla mentre il cliente paga con la carta: si controlla ogni 2 s
+    // La cassa annulla mentre il cliente sceglie il metodo o paga con la carta: si controlla ogni 2 s
     private fun watchTill(p: JSONObject, onCanceled: () -> Unit): Job = lifecycleScope.launch {
         while (isActive) {
             delay(2000)
@@ -1168,6 +1173,7 @@ class MainActivity : AppCompatActivity() {
 
     // --- D. Carta: "Avvicina, inserisci o striscia", passaggio al lettore del PSP, ritorno ed elaborazione ---
     private fun payByCard(p: JSONObject, test: Boolean = false, native: String? = null) {
+        choosing?.cancel()
         val u = light
         val pg = u.page()
         header(u, pg, p, amountLabel = true)
@@ -1217,6 +1223,18 @@ class MainActivity : AppCompatActivity() {
                 result(p, "fail", "timeout", test)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 collecting = false
+            } catch (e: CardException) {
+                collecting = false; watch.cancel()
+                val why = when (e.kind) {
+                    CardException.Kind.DECLINED -> "declined"
+                    CardException.Kind.CANCELED -> "canceled"
+                    CardException.Kind.TIMEOUT -> "timeout"
+                    CardException.Kind.OTHER -> "read"
+                }
+                // Annullato sul lettore: halba annulla il pagamento anche presso il PSP
+                if (e.kind == CardException.Kind.CANCELED) runCatching { api.result(id, "canceled", "canceled", "Canceled on the reader") }
+                else runCatching { api.result(id, "failed", e.code ?: if (why == "read") "card_error" else why, e.message) }
+                result(p, "fail", why, test)
             } catch (e: Exception) {
                 collecting = false; watch.cancel()
                 runCatching { api.result(id, "failed", "card_error", e.message) }
@@ -1298,6 +1316,7 @@ class MainActivity : AppCompatActivity() {
 
     // --- E. QR: 288 dp, nero su bianco, margine bianco di 20 dp; 15 minuti; luminosità al massimo ---
     private fun payByQr(p: JSONObject, method: String) {
+        choosing?.cancel()
         val u = light
         val id = p.getString("id")
         var job: Job? = null
@@ -1438,6 +1457,7 @@ class MainActivity : AppCompatActivity() {
     private fun result(p: JSONObject, kind: String, why: String?, test: Boolean = false, card: JSONObject? = null) {
         collecting = false
         onReturn = null
+        choosing?.cancel()
         // Metodo con QR: lo scontrino lo stampa halba, con ogni esito (le carte le stampa l'app di pagamento del PSP)
         qrMethod?.let { m -> qrMethod = null; if (kind != "pending") printQrReceipt(p, m, kind, why) }
         val u = light

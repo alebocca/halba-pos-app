@@ -11,7 +11,7 @@ android {
         applicationId = "ai.halba.pos"
         minSdk = 26
         targetSdk = 36
-        versionCode = 23
+        versionCode = 24
         versionName = "0.4.1"
         // Sandbox di halba: in produzione https://api.halba.ai
         buildConfigField("String", "HALBA_API", "\"https://api.sandbox.halba.ai\"")
@@ -33,6 +33,15 @@ android {
             dimension = "psp"
             applicationIdSuffix = ".mypos"
             buildConfigField("String", "PSP", "\"mypos\"")
+        }
+    }
+    buildTypes {
+        // Per i DevKit di Stripe: la sua dashboard accetta solo build non di debug, e per i soli DevKit salta la revisione.
+        // Firmata con la chiave di debug di chi compila: mai per i terminali dei negozi, che vogliono la chiave di rilascio
+        create("devkit") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
         }
     }
     buildFeatures { buildConfig = true }

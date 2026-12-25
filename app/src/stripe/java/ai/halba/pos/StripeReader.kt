@@ -22,6 +22,7 @@ import com.stripe.stripeterminal.external.models.DiscoveryConfiguration
 import com.stripe.stripeterminal.external.models.LocaleConfig
 import com.stripe.stripeterminal.external.models.PaymentIntent
 import com.stripe.stripeterminal.external.models.Reader
+import com.stripe.stripeterminal.external.models.TerminalErrorCode
 import com.stripe.stripeterminal.external.models.TerminalException
 import com.stripe.stripeterminal.log.LogLevel
 import kotlinx.coroutines.CoroutineScope
@@ -129,15 +130,31 @@ class StripeReader(private val api: HalbaApi, private val scope: CoroutineScope)
             })
         }
         suspendCancellableCoroutine { cont ->
-            Terminal.getInstance().processPaymentIntent(
+            val operation = Terminal.getInstance().processPaymentIntent(
                 pi,
                 CollectPaymentIntentConfiguration.Builder().build(),
                 ConfirmPaymentIntentConfiguration.Builder().build(),
                 object : PaymentIntentCallback {
                     override fun onSuccess(paymentIntent: PaymentIntent) = cont.resume(paymentIntent)
-                    override fun onFailure(e: TerminalException) = cont.resumeWithException(e)
+                    override fun onFailure(e: TerminalException) = cont.resumeWithException(cardException(e))
                 },
             )
+            // Tempo scaduto o annullo dalla cassa: anche il lettore smette di aspettare, altrimenti una carta avvicinata
+            // dopo verrebbe addebitata con il pagamento già chiuso
+            cont.invokeOnCancellation {
+                if (!operation.isCompleted) operation.cancel(object : Callback { override fun onSuccess() {}; override fun onFailure(e: TerminalException) {} })
+            }
         }
     }
+}
+
+// Motivo dal codice di errore dell'SDK: il messaggio è nella lingua del terminale
+internal fun cardException(e: TerminalException): CardException {
+    val kind = when (e.errorCode) {
+        TerminalErrorCode.DECLINED_BY_STRIPE_API, TerminalErrorCode.DECLINED_BY_READER -> CardException.Kind.DECLINED
+        TerminalErrorCode.CANCELED, TerminalErrorCode.CANCELED_BY_READER -> CardException.Kind.CANCELED
+        TerminalErrorCode.CARD_READ_TIMED_OUT -> CardException.Kind.TIMEOUT
+        else -> CardException.Kind.OTHER
+    }
+    return CardException(kind, e.apiError?.declineCode ?: e.apiError?.code, e.errorMessage, e)
 }

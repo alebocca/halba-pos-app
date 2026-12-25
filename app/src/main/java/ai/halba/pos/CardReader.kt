@@ -23,4 +23,10 @@ interface CardReader {
     suspend fun print(lines: List<ReceiptLine>, xhtml: String? = null): Boolean = false
 }
 
+// Carta non andata a buon fine, con il motivo già riconosciuto dal lettore del PSP (codici del suo SDK, mai il testo del
+// messaggio: cambia con la lingua). code: codice di rifiuto del PSP, se c'è
+class CardException(val kind: Kind, val code: String?, message: String?, cause: Throwable? = null) : Exception(message, cause) {
+    enum class Kind { DECLINED, CANCELED, TIMEOUT, OTHER }
+}
+
 data class ReceiptLine(val text: String, val bold: Boolean = false, val centred: Boolean = false, val doubleWidth: Boolean = false, val doubleHeight: Boolean = false)

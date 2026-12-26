@@ -30,6 +30,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -1463,7 +1464,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // --- F. Esito: torna a riposo da solo dopo 4 s (barra di 8 dp e conto alla rovescia) ---
+    // --- F. Esito: torna a riposo da solo dopo 4 s in cui si è vista (barra di 8 dp e conto alla rovescia) ---
     private fun result(p: JSONObject, kind: String, why: String?, test: Boolean = false, card: JSONObject? = null) {
         collecting = false
         onReturn = null
@@ -1530,10 +1531,10 @@ class MainActivity : AppCompatActivity() {
         val back = u.add(pg.bottom, u.text(s(R.string.terminal_ok_back_in, "s" to 4), Type.CAPTION), top = 8f)
         show(pg.root)
         announce(pg.body, spoken)
-        val started = SystemClock.elapsedRealtime()
+        val clock = ResultClock(SystemClock.elapsedRealtime())
         val tick = object : Runnable {
             override fun run() {
-                val left = 4000 - (SystemClock.elapsedRealtime() - started)
+                val left = clock.left(SystemClock.elapsedRealtime(), lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
                 if (left <= 0) {
                     // Dopo il pagamento di prova si torna al passo "Fatto" della configurazione
                     if (test) { busy = false; setupDone() } else backToIdle()

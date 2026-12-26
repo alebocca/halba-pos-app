@@ -30,7 +30,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -1174,19 +1173,6 @@ class MainActivity : AppCompatActivity() {
         val r = runCatching { api.result(p.getString("id"), status, code, message) }.getOrNull()
         val kind = outcomeKind(r?.optString("status"), certain)
         result(p, kind, if (kind == "fail") why else null, test, r?.optJSONObject("card"))
-        comeBack()
-    }
-
-    // Lettore Stripe: scaduta l'attesa la sua schermata a volte resta davanti e non risponde più. Se halba non torna da
-    // sola, si riporta in primo piano
-    private fun comeBack() {
-        lifecycleScope.launch {
-            repeat(4) {
-                delay(2_000)
-                if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || collecting) return@launch
-                runCatching { startActivity(Intent(this@MainActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)) }
-            }
-        }
     }
 
     // La cassa annulla mentre il cliente sceglie il metodo o paga con la carta: si controlla ogni 2 s

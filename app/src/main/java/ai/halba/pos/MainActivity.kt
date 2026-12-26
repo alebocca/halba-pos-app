@@ -1566,7 +1566,8 @@ class MainActivity : AppCompatActivity() {
         val back = u.add(pg.bottom, u.text(s(R.string.terminal_ok_back_in, "s" to 4), Type.CAPTION), top = 8f)
         show(pg.root)
         announce(pg.body, spoken)
-        val clock = ResultClock(SystemClock.elapsedRealtime())
+        val canceled = kind == "till" || (kind == "fail" && (why == "canceled" || why == "timeout"))
+        val clock = ResultClock(SystemClock.elapsedRealtime(), maxMs = if (canceled) ResultClock.CANCELED_MAX_MS else ResultClock.MAX_MS)
         val tick = object : Runnable {
             override fun run() {
                 val left = clock.left(SystemClock.elapsedRealtime(), lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))

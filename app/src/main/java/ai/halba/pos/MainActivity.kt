@@ -47,6 +47,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.net.URL
 import java.text.NumberFormat
@@ -1158,8 +1159,20 @@ class MainActivity : AppCompatActivity() {
     private fun cancelByCustomer(p: JSONObject, vararg jobs: Job?) {
         jobs.forEach { it?.cancel() }
         collecting = false
-        lifecycleScope.launch { runCatching { api.result(p.getString("id"), "canceled", "canceled", listOfNotNull("Canceled on the terminal", reader.diagnostics).joinToString(" · ")) } }
+        lifecycleScope.launch {
+            // Il cliente aveva già pagato (QR confermato sul telefono, carta appena passata): halba risponde con l'esito vero
+            val r = withTimeoutOrNull(3_500) { runCatching { api.result(p.getString("id"), "canceled", "canceled", listOfNotNull("Canceled on the terminal", reader.diagnostics).joinToString(" · ")) }.getOrNull() }
+            if (r?.optString("status") == "succeeded") result(p, "ok", null, card = r.optJSONObject("card"))
+        }
         result(p, "fail", "canceled")
+    }
+
+    // Esito negativo del lettore: halba lo verifica con il PSP e risponde con quello vero (la carta può essere stata
+    // addebitata mentre scadeva il tempo o cadeva la rete). certain: lo dice il lettore, vale anche senza risposta
+    private suspend fun settleNegative(p: JSONObject, status: String, code: String, message: String?, why: String, certain: Boolean, test: Boolean) {
+        val r = runCatching { api.result(p.getString("id"), status, code, message) }.getOrNull()
+        val kind = outcomeKind(r?.optString("status"), certain)
+        result(p, kind, if (kind == "fail") why else null, test, r?.optJSONObject("card"))
     }
 
     // La cassa annulla mentre il cliente sceglie il metodo o paga con la carta: si controlla ogni 2 s
@@ -1219,8 +1232,7 @@ class MainActivity : AppCompatActivity() {
                 else result(p, "fail", reason("${r.optJSONObject("failure")?.optString("code")} ${r.optJSONObject("failure")?.optString("message")}"), test)
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                 collecting = false; watch.cancel()
-                runCatching { api.result(id, "failed", "timeout", "Card wait timed out") }
-                result(p, "fail", "timeout", test)
+                settleNegative(p, "failed", "timeout", "Card wait timed out", "timeout", certain = false, test = test)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 collecting = false
             } catch (e: CardException) {
@@ -1232,13 +1244,11 @@ class MainActivity : AppCompatActivity() {
                     CardException.Kind.OTHER -> "read"
                 }
                 // Annullato sul lettore: halba annulla il pagamento anche presso il PSP
-                if (e.kind == CardException.Kind.CANCELED) runCatching { api.result(id, "canceled", "canceled", "Canceled on the reader") }
-                else runCatching { api.result(id, "failed", e.code ?: if (why == "read") "card_error" else why, e.message) }
-                result(p, "fail", why, test)
+                if (e.kind == CardException.Kind.CANCELED) settleNegative(p, "canceled", "canceled", "Canceled on the reader", why, certain = true, test = test)
+                else settleNegative(p, "failed", e.code ?: if (why == "read") "card_error" else why, e.message, why, certain = e.kind != CardException.Kind.OTHER, test = test)
             } catch (e: Exception) {
                 collecting = false; watch.cancel()
-                runCatching { api.result(id, "failed", "card_error", e.message) }
-                result(p, "fail", reason(e.message), test)
+                settleNegative(p, "failed", "card_error", e.message, reason(e.message), certain = false, test = test)
             }
         }
     }

@@ -17,6 +17,6 @@ object Psp {
         override suspend fun connect() = "myPOS · QR codes only, cards coming soon"
         override fun canPayByCard(payment: JSONObject) = false
         override val cardHint = ""
-        override suspend fun collect(payment: JSONObject) = throw UnsupportedOperationException("myPOS cards are not available yet")
+        override suspend fun collect(payment: JSONObject): JSONObject? = throw UnsupportedOperationException("myPOS cards are not available yet")
     }
 }

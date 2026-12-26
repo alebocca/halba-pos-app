@@ -44,6 +44,7 @@ import ai.halba.pos.Halba.Type
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -84,6 +85,8 @@ class MainActivity : AppCompatActivity() {
     private var logo: Bitmap? = null
     private var collecting = false //            carta passata al lettore del PSP (handoff)
     private var onReturn: (() -> Unit)? = null
+    // Pagamenti incassati per il PSP, con la conferma a halba in viaggio: la carta non si chiede di nuovo
+    private val confirming = mutableSetOf<String>()
     private var choosing: Job? = null //          scelta del metodo aperta: si controlla se la cassa annulla
     private var timeout: Runnable? = null //      inattività (PIN 30 s, menu 120 s)
     private var timeoutMs = 0L
@@ -641,7 +644,11 @@ class MainActivity : AppCompatActivity() {
                         loadLogo()
                         if (idleView != null && changed) showIdle()
                     }
-                    val first = r.optJSONArray("commands")?.optJSONObject(0)
+                    val commands = r.optJSONArray("commands")
+                    val all = (0 until (commands?.length() ?: 0)).map { commands!!.getJSONObject(it) }
+                    val first = all.firstOrNull { it.optJSONObject("payment")?.optString("id") !in confirming }
+                    // halba lo ripropone finché non arriva la conferma: si aspetta, senza chiedere di continuo
+                    if (first == null && all.isNotEmpty()) delay(1000)
                     if (first != null && first.optString("type") == "payment.start" && !busy) {
                         busy = true
                         start(first.getJSONObject("payment"))
@@ -1176,12 +1183,33 @@ class MainActivity : AppCompatActivity() {
         result(p, kind, if (kind == "fail") why else null, test, r?.optJSONObject("card"))
     }
 
-    // La cassa annulla mentre il cliente sceglie il metodo o paga con la carta: si controlla ogni 2 s
+    // Carta incassata per il PSP: halba lo verifica e lo dice alla cassa, mentre il cliente vede già l'esito. Senza rete si
+    // riprova; se l'app si chiude prima, lo legge la cassa dal PSP
+    private fun confirm(id: String) {
+        confirming += id
+        lifecycleScope.launch {
+            try {
+                val until = SystemClock.elapsedRealtime() + 120_000
+                while (SystemClock.elapsedRealtime() < until) {
+                    val st = runCatching { api.result(id, "confirmed").optString("status") }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else null }
+                    if (st != null && st != "pending" && st != "processing") return@launch
+                    delay(2000)
+                }
+            } finally {
+                confirming -= id
+            }
+        }
+    }
+
+    // La cassa annulla mentre il cliente sceglie il metodo o paga con la carta: halba risponde appena succede. Con un
+    // lettore che manda la diagnosi (Adyen), o se halba risponde subito, si chiede ogni 2 s
     private fun watchTill(p: JSONObject, onCanceled: () -> Unit): Job = lifecycleScope.launch {
         while (isActive) {
-            delay(2000)
-            val st = runCatching { api.payment(p.getString("id")) }.getOrNull() ?: continue
-            if (st.optString("status") == "canceled") { onCanceled(); return@launch }
+            val asked = SystemClock.elapsedRealtime()
+            val st = runCatching { api.payment(p.getString("id"), wait = if (reader.diagnostics == null) 20 else 0) }.getOrNull()
+            ensureActive()
+            if (st?.optString("status") == "canceled") { onCanceled(); return@launch }
+            delay((2000 - (SystemClock.elapsedRealtime() - asked)).coerceAtLeast(0))
         }
     }
 
@@ -1212,12 +1240,19 @@ class MainActivity : AppCompatActivity() {
         announce(pg.body, "${s(R.string.terminal_card_tap)}. ${amountOf(p)}")
         val id = p.getString("id")
         watch = watchTill(p) { job?.cancel(); collecting = false; result(p, "till", null, test) }
-        onReturn = { processing(u, p) }
+        // L'esito del lettore può arrivare insieme al ritorno: "in elaborazione" solo se tarda
+        onReturn = { lifecycleScope.launch { delay(300); if (collecting && onReturn != null) processing(u, p) } }
         job = lifecycleScope.launch {
             collecting = true
             try {
-                withTimeout(60_000) { reader.collect(p) }
+                val charged = withTimeout(60_000) { reader.collect(p) }
                 collecting = false
+                if (charged != null) {
+                    watch.cancel()
+                    confirm(id)
+                    result(p, "ok", null, test, charged)
+                    return@launch
+                }
                 processing(u, p)
                 var r = api.result(id, "confirmed")
                 // Esito non ancora arrivato dal PSP (Adyen: la notifica di Adyen a halba): si rilegge per un minuto

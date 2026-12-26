@@ -18,6 +18,12 @@ class ResultClockTest {
         assertEquals(0, c.left(7_700, true))
     }
 
+    @Test fun `annullo con la schermata di Stripe rimasta davanti, dopo cinque secondi il terminale e libero`() {
+        val c = ResultClock(0, maxMs = ResultClock.CANCELED_MAX_MS)
+        assertEquals(4_000, c.left(4_950, false))
+        assertEquals(0, c.left(5_000, false))
+    }
+
     @Test fun `mai visibile, dopo venti secondi si torna a riposo`() {
         val c = ResultClock(0)
         assertEquals(4_000, c.left(19_950, false))

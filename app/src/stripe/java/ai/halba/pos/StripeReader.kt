@@ -10,6 +10,7 @@ import com.stripe.stripeterminal.external.callable.Cancelable
 import com.stripe.stripeterminal.external.callable.ConnectionTokenCallback
 import com.stripe.stripeterminal.external.callable.ConnectionTokenProvider
 import com.stripe.stripeterminal.external.callable.DiscoveryListener
+import com.stripe.stripeterminal.external.callable.LocationListCallback
 import com.stripe.stripeterminal.external.callable.MobileReaderListener
 import com.stripe.stripeterminal.external.callable.PaymentIntentCallback
 import com.stripe.stripeterminal.external.callable.ReaderCallback
@@ -19,8 +20,11 @@ import com.stripe.stripeterminal.external.models.ConfirmPaymentIntentConfigurati
 import com.stripe.stripeterminal.external.models.ConnectionConfiguration
 import com.stripe.stripeterminal.external.models.ConnectionTokenException
 import com.stripe.stripeterminal.external.models.DiscoveryConfiguration
+import com.stripe.stripeterminal.external.models.ListLocationsParameters
 import com.stripe.stripeterminal.external.models.LocaleConfig
+import com.stripe.stripeterminal.external.models.Location
 import com.stripe.stripeterminal.external.models.PaymentIntent
+import com.stripe.stripeterminal.external.models.PaymentIntentStatus
 import com.stripe.stripeterminal.external.models.Reader
 import com.stripe.stripeterminal.external.models.TerminalErrorCode
 import com.stripe.stripeterminal.external.models.TerminalException
@@ -76,6 +80,7 @@ class StripeReader(private val api: HalbaApi, private val scope: CoroutineScope)
         if (own != null) {
             connect(own, ConnectionConfiguration.AppsOnDevicesConnectionConfiguration(object : AppsOnDevicesListener {}))
             simulated = false
+            warmUp()
             return "${own.deviceType.name.replace('_', ' ')} · handoff"
         }
         // Lettore simulato solo nella build di sviluppo: in produzione un terminale senza lettore non accetta carte
@@ -89,6 +94,12 @@ class StripeReader(private val api: HalbaApi, private val scope: CoroutineScope)
         simulated = true
         return "Simulated reader"
     }
+
+    // Il primo pagamento dopo l'avvio non deve aspettare la prima connessione dell'SDK a Stripe: la apre una lettura leggera
+    private fun warmUp() = Terminal.getInstance().listLocations(ListLocationsParameters.Builder().apply { limit = 1 }.build(), object : LocationListCallback {
+        override fun onSuccess(locations: List<Location>, hasMore: Boolean) {}
+        override fun onFailure(e: TerminalException) {}
+    })
 
     private suspend fun discover(config: DiscoveryConfiguration): Reader = suspendCancellableCoroutine { cont ->
         var done = false
@@ -121,7 +132,7 @@ class StripeReader(private val api: HalbaApi, private val scope: CoroutineScope)
     override val cardHint: String get() = if (simulated) "Simulated reader: the card is presented automatically" else "Tap, insert or swipe the card on the reader"
 
     // Il pagamento lo ha creato halba (client secret nel comando): l'SDK chiede la carta e conferma
-    override suspend fun collect(payment: JSONObject) {
+    override suspend fun collect(payment: JSONObject): JSONObject? {
         val clientSecret = payment.getJSONObject("stripe").getString("client_secret")
         val pi = suspendCancellableCoroutine { cont ->
             Terminal.getInstance().retrievePaymentIntent(clientSecret, object : PaymentIntentCallback {
@@ -129,7 +140,7 @@ class StripeReader(private val api: HalbaApi, private val scope: CoroutineScope)
                 override fun onFailure(e: TerminalException) = cont.resumeWithException(e)
             })
         }
-        suspendCancellableCoroutine { cont ->
+        val done = suspendCancellableCoroutine { cont ->
             val operation = Terminal.getInstance().processPaymentIntent(
                 pi,
                 CollectPaymentIntentConfiguration.Builder().build(),
@@ -145,7 +156,21 @@ class StripeReader(private val api: HalbaApi, private val scope: CoroutineScope)
                 if (!operation.isCompleted) operation.cancel(object : Callback { override fun onSuccess() {}; override fun onFailure(e: TerminalException) {} })
             }
         }
+        if (done.status != PaymentIntentStatus.SUCCEEDED) return null
+        val card = done.latestCharge?.paymentMethodDetails?.cardPresentDetails
+        return chargedCard(card?.brand, card?.last4, card?.readMethod)
     }
+}
+
+// La carta come la dà halba (src/terminal/stripe.ts, cardOf): la schermata di esito è la stessa
+internal fun chargedCard(brand: String?, last4: String?, readMethod: String?) = JSONObject().apply {
+    if (!brand.isNullOrEmpty()) put("brand", brand)
+    if (!last4.isNullOrEmpty()) put("last4", last4)
+    if (!readMethod.isNullOrEmpty()) put("entry_mode", when {
+        "contactless" in readMethod -> "contactless"
+        "magnetic" in readMethod -> "magstripe"
+        else -> "chip"
+    })
 }
 
 // Motivo dal codice di errore dell'SDK: il messaggio è nella lingua del terminale

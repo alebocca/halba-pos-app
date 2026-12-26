@@ -14,7 +14,10 @@ interface CardReader {
     suspend fun connect(): String //          cosa è collegato, per lo schermo ("Stripe S700 · handoff")
     fun canPayByCard(payment: JSONObject): Boolean
     val cardHint: String //                   riga sotto l'importo mentre si aspetta la carta
-    suspend fun collect(payment: JSONObject) //  carta letta e confermata presso il PSP; eccezione se non va
+    // Carta letta e confermata presso il PSP; eccezione se non va. Se il PSP ha già detto che è incassata restituisce la
+    // carta (brand, last4, entry_mode, come la dà halba): l'app mostra subito l'esito e lo conferma a halba in parallelo.
+    // null: l'esito lo sa solo halba (Adyen: arriva con la notifica)
+    suspend fun collect(payment: JSONObject): JSONObject?
     // Ultimo passo del lettore (collegamento, invio, risposta, errore), mandato a halba per la diagnosi a distanza
     val diagnostics: String? get() = null
     // Stampa sulla stampante del terminale (scontrino dei metodi con QR, che il PSP non conosce): righe di testo,

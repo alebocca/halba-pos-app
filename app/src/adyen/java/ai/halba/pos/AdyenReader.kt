@@ -91,7 +91,7 @@ class AdyenReader(private val api: HalbaApi) : CardReader {
 
     override val cardHint = "Tap, insert or swipe the card on the terminal"
 
-    override suspend fun collect(payment: JSONObject) {
+    override suspend fun collect(payment: JSONObject): JSONObject? {
         val a = payment.getJSONObject("adyen")
         if (crypto == null || poiid == null) connect()
         val header = header("Payment", a.getString("service_id"), a.getString("sale_id"))
@@ -114,7 +114,7 @@ class AdyenReader(private val api: HalbaApi) : CardReader {
         val res = pr.optJSONObject("Response") ?: JSONObject()
         step("payment result: ${res.optString("Result")} ${res.optString("ErrorCondition")}".trim())
         when (res.optString("Result")) {
-            "Success", "Partial" -> return
+            "Success", "Partial" -> return null //  l'esito vale quando arriva la notifica di Adyen a halba
             else -> {
                 val add = parseAdditional(res.optString("AdditionalResponse"))
                 val why = add["refusalReason"] ?: add["message"] ?: res.optString("ErrorCondition").ifEmpty { "Declined" }

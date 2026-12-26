@@ -54,7 +54,9 @@ class HalbaApi(private val base: String) {
     // Long-poll: risponde appena c'è un pagamento da incassare, al più dopo 25 secondi
     suspend fun commands(): JSONObject = call("GET", "/v1/devices/commands?wait=25", timeoutMs = 40_000)
     suspend fun connectionToken(): JSONObject = call("POST", "/v1/devices/stripe/connection_token", JSONObject())
-    suspend fun payment(id: String): JSONObject = call("GET", "/v1/devices/payments/$id")
+    // wait: halba risponde appena il pagamento è finito (annullato dalla cassa), al più dopo quei secondi
+    suspend fun payment(id: String, wait: Int = 0): JSONObject =
+        call("GET", "/v1/devices/payments/$id" + if (wait > 0) "?wait=$wait" else "", timeoutMs = 15_000 + wait * 1000)
     // method: metodo incassato (card), restituito alla cassa con l'esito
     suspend fun result(id: String, status: String, code: String? = null, message: String? = null, method: String? = "card"): JSONObject {
         val body = JSONObject().put("status", status)

@@ -29,4 +29,13 @@ class CardException(val kind: Kind, val code: String?, message: String?, cause: 
     enum class Kind { DECLINED, CANCELED, TIMEOUT, OTHER }
 }
 
+// Schermata dopo un esito negativo del lettore, dallo stato che halba ha verificato con il PSP. Senza risposta di halba
+// (rete caduta) si dice "non riuscito" solo se il lettore ne è certo: altrimenti "in verifica", mai "nessun addebito"
+fun outcomeKind(status: String?, certain: Boolean): String = when (status) {
+    "succeeded" -> "ok"
+    "processing" -> "pending"
+    null, "" -> if (certain) "fail" else "pending"
+    else -> "fail"
+}
+
 data class ReceiptLine(val text: String, val bold: Boolean = false, val centred: Boolean = false, val doubleWidth: Boolean = false, val doubleHeight: Boolean = false)
